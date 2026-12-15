@@ -61,9 +61,9 @@ private val Mint = Color(0xFFE2F2ED)
 private val Peach = Color(0xFFFFEEE5)
 
 data class Person(val id:String,val name:String,val phone:String="",val note:String="",val at:Long=System.currentTimeMillis())
-data class Debt(val id:String,val personId:String,val iOwe:Boolean,val title:String,val amount:Long,val at:Long=System.currentTimeMillis(),val note:String="")
+data class Debt(val id:String,val personId:String,val iOwe:Boolean,val title:String,val amount:Long,val at:Long=System.currentTimeMillis(),val dueAt:Long?=null,val note:String="")
 data class Payment(val id:String,val debtId:String,val amount:Long,val at:Long=System.currentTimeMillis(),val note:String="")
-data class ItemRecord(val id:String,val personId:String,val iBorrowed:Boolean,val name:String,val note:String="",val at:Long=System.currentTimeMillis(),val returnedAt:Long?=null)
+data class ItemRecord(val id:String,val personId:String,val iBorrowed:Boolean,val name:String,val note:String="",val at:Long=System.currentTimeMillis(),val dueAt:Long?=null,val returnedAt:Long?=null)
 data class LogEntry(val id:String,val at:Long,val text:String,val personId:String?=null)
 data class Settings(val currency:String="ج.س",val theme:Int=0,val lock:Boolean=false)
 data class AppData(
@@ -105,9 +105,9 @@ private fun AppData.log(text:String,pid:String?=null)=copy(logs=(listOf(LogEntry
 private fun AppData.toJson():String {
     val root=JSONObject().put("version",1)
     root.put("people",JSONArray().also{a->people.forEach{a.put(JSONObject().put("id",it.id).put("name",it.name).put("phone",it.phone).put("note",it.note).put("at",it.at))}})
-    root.put("debts",JSONArray().also{a->debts.forEach{a.put(JSONObject().put("id",it.id).put("person",it.personId).put("owe",it.iOwe).put("title",it.title).put("amount",it.amount).put("at",it.at).put("note",it.note))}})
+    root.put("debts",JSONArray().also{a->debts.forEach{a.put(JSONObject().put("id",it.id).put("person",it.personId).put("owe",it.iOwe).put("title",it.title).put("amount",it.amount).put("at",it.at).put("due",it.dueAt?:JSONObject.NULL).put("note",it.note))}})
     root.put("payments",JSONArray().also{a->payments.forEach{a.put(JSONObject().put("id",it.id).put("debt",it.debtId).put("amount",it.amount).put("at",it.at).put("note",it.note))}})
-    root.put("items",JSONArray().also{a->items.forEach{a.put(JSONObject().put("id",it.id).put("person",it.personId).put("borrowed",it.iBorrowed).put("name",it.name).put("note",it.note).put("at",it.at).put("returned",it.returnedAt?:JSONObject.NULL))}})
+    root.put("items",JSONArray().also{a->items.forEach{a.put(JSONObject().put("id",it.id).put("person",it.personId).put("borrowed",it.iBorrowed).put("name",it.name).put("note",it.note).put("at",it.at).put("due",it.dueAt?:JSONObject.NULL).put("returned",it.returnedAt?:JSONObject.NULL))}})
     root.put("logs",JSONArray().also{a->logs.forEach{a.put(JSONObject().put("id",it.id).put("at",it.at).put("text",it.text).put("person",it.personId?:JSONObject.NULL))}})
     root.put("settings",JSONObject().put("currency",settings.currency).put("theme",settings.theme).put("lock",settings.lock))
     return root.toString()
@@ -117,9 +117,9 @@ private fun parseData(json:String):AppData {
     fun arr(key:String,block:(JSONObject)->Unit) { val a=o.optJSONArray(key)?:return; for(i in 0 until a.length()) block(a.getJSONObject(i)) }
     val people=mutableListOf<Person>(); val debts=mutableListOf<Debt>(); val pays=mutableListOf<Payment>(); val goods=mutableListOf<ItemRecord>(); val logs=mutableListOf<LogEntry>()
     arr("people"){people+=Person(it.getString("id"),it.getString("name").take(100),it.optString("phone"),it.optString("note"),it.optLong("at"))}
-    arr("debts"){debts+=Debt(it.getString("id"),it.getString("person"),it.optBoolean("owe"),it.optString("title"),it.getLong("amount"),it.optLong("at"),it.optString("note"))}
+    arr("debts"){debts+=Debt(it.getString("id"),it.getString("person"),it.optBoolean("owe"),it.optString("title"),it.getLong("amount"),it.optLong("at"),if(it.isNull("due"))null else it.optLong("due"),it.optString("note"))}
     arr("payments"){pays+=Payment(it.getString("id"),it.getString("debt"),it.getLong("amount"),it.optLong("at"),it.optString("note"))}
-    arr("items"){goods+=ItemRecord(it.getString("id"),it.getString("person"),it.optBoolean("borrowed"),it.optString("name"),it.optString("note"),it.optLong("at"),if(it.isNull("returned"))null else it.optLong("returned"))}
+    arr("items"){goods+=ItemRecord(it.getString("id"),it.getString("person"),it.optBoolean("borrowed"),it.optString("name"),it.optString("note"),it.optLong("at"),if(it.isNull("due"))null else it.optLong("due"),if(it.isNull("returned"))null else it.optLong("returned"))}
     arr("logs"){logs+=LogEntry(it.getString("id"),it.optLong("at"),it.optString("text"),if(it.isNull("person"))null else it.optString("person"))}
     val pids=people.map{it.id}.toSet()
     val cleanDebts=debts.filter{it.personId in pids && it.amount>0}
