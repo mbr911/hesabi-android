@@ -90,7 +90,8 @@ private fun parseMoney(raw:String):Long? {
     val s=buildString { raw.forEach { ch -> when(ch) {
         in '٠'..'٩' -> append(('0'.code+ch.code-'٠'.code).toChar())
         in '۰'..'۹' -> append(('0'.code+ch.code-'۰'.code).toChar())
-        '٫',',' -> append('.')
+        '٫' -> append('.')
+        ',' -> Unit
         in '0'..'9' -> append(ch)
         else -> Unit
     } } }
@@ -234,7 +235,7 @@ private fun HesabiApp() {
                                     Text(if(personId!=null) data.people.firstOrNull{it.id==personId}?.name?: "تفاصيل الشخص" else if(showSettings) "الإعدادات" else "حِسابي",fontSize=22.sp,fontWeight=FontWeight.Bold,color=MaterialTheme.colorScheme.onBackground)
                                     Text(if(personId!=null) "تفاصيل الحساب والمعاملات" else if(showSettings) "تحكم في حسابك وبياناتك" else "حساباتك مرتبة وواضحة",fontSize=12.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
-                                TextButton(onClick={if(personId!=null){personId=null;debtId=null}else showSettings=!showSettings}) { Text(if(showSettings || personId!=null) "رجوع" else "⚙") }
+                                TextButton(onClick={if(debtId!=null){debtId=null}else if(personId!=null){personId=null}else showSettings=!showSettings}) { Text(if(showSettings || personId!=null) "رجوع" else "⚙") }
                             }
                         }
                     },
@@ -244,7 +245,7 @@ private fun HesabiApp() {
                         }
                     },
                     floatingActionButton={
-                        if(!showSettings && debtId==null) FloatingActionButton(onClick={dialog=when{personId!=null->DialogKind.DEBT;tab==Tab.PEOPLE->DialogKind.PERSON;tab==Tab.ITEMS->DialogKind.ITEM;else->DialogKind.PERSON}},containerColor=Teal,contentColor=Color.White) { Text("＋",fontSize=28.sp) }
+                        if(!showSettings && debtId==null) FloatingActionButton(onClick={if(personId!=null)dialogPersonId=personId;dialog=when{personId!=null->DialogKind.DEBT;tab==Tab.PEOPLE->DialogKind.PERSON;tab==Tab.ITEMS->DialogKind.ITEM;else->DialogKind.PERSON}},containerColor=Teal,contentColor=Color.White) { Text("＋",fontSize=28.sp) }
                     },
                     snackbarHost={SnackbarHost(remember{SnackbarHostState()})}
                 ) { pad ->
@@ -255,7 +256,7 @@ private fun HesabiApp() {
                                 else {commit(data.copy(settings=data.settings.copy(lock=enabled)));unlocked=!enabled}
                             },onExport={exportLauncher.launch("hesabi-backup.json")},onImport={importLauncher.launch(arrayOf("application/json","text/*"))},onWipe={dialog=DialogKind.WIPE})
                             debtId!=null -> DebtDetails(data,debtId!!,onBack={debtId=null},onPay={dialog=DialogKind.PAYMENT},onDelete={dialog=DialogKind.DELETE_DEBT})
-                            personId!=null -> PersonDetails(data,personId!!,onDebt={dialogPersonId=personId;dialog=DialogKind.DEBT},onItem={dialogPersonId=personId;dialog=DialogKind.ITEM},onDebtOpen={debtId=it},onEdit={dialogPersonId=personId;dialog=DialogKind.PERSON},onDelete={dialog=DialogKind.DELETE_PERSON})
+                            personId!=null -> PersonDetails(data,personId!!,onDebt={dialogPersonId=personId;dialog=DialogKind.DEBT},onItem={dialogPersonId=personId;dialog=DialogKind.ITEM},onDebtOpen={debtId=it},onEdit={dialogPersonId=personId;dialog=DialogKind.PERSON},onDelete={dialog=DialogKind.DELETE_PERSON},onReturnItem={item->commit(data.copy(items=data.items.map{if(it.id==item.id)it.copy(returnedAt=System.currentTimeMillis()) else it}).log("تم إرجاع «${item.name}»",item.personId))})
                             else -> when(tab) {
                                 Tab.HOME -> HomeScreen(data,onPerson={personId=it},onDebt={debtId=it},onPeople={tab=Tab.PEOPLE},onAddPerson={dialog=DialogKind.PERSON},onAddDebt={dialog=DialogKind.DEBT})
                                 Tab.PEOPLE -> PeopleScreen(data,search,{search=it},{personId=it})
@@ -406,7 +407,7 @@ private fun PeopleScreen(data:AppData,search:String,onSearch:(String)->Unit,onOp
     }
 }
 @Composable
-private fun PersonDetails(data:AppData,id:String,onDebt:()->Unit,onItem:()->Unit,onDebtOpen:(String)->Unit,onEdit:()->Unit,onDelete:()->Unit) {
+private fun PersonDetails(data:AppData,id:String,onDebt:()->Unit,onItem:()->Unit,onDebtOpen:(String)->Unit,onEdit:()->Unit,onDelete:()->Unit,onReturnItem:(ItemRecord)->Unit) {
     val p=data.people.firstOrNull{it.id==id}?:return
     val debts=data.debts.filter{it.personId==id}
     val goods=data.items.filter{it.personId==id}
@@ -430,7 +431,7 @@ private fun PersonDetails(data:AppData,id:String,onDebt:()->Unit,onItem:()->Unit
         }
         Section("الأغراض")
         if(goods.isEmpty()) EmptyState("📦","ما في أغراض مسجلة","الأغراض المعارة والمستعارة حتظهر هنا")
-        goods.forEach{ItemCard(it,data,onReturn={item->})}
+        goods.forEach{ItemCard(it,data,onReturn=onReturnItem)}
         Row {OutlinedButton(onClick=onEdit,modifier=Modifier.weight(1f)){Text("تعديل البيانات")};TextButton(onClick=onDelete){Text("حذف الشخص",color=MaterialTheme.colorScheme.error)}}
     }
 }
