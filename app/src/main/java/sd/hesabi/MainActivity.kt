@@ -477,7 +477,7 @@ private fun ItemCard(item:ItemRecord,data:AppData,onReturn:(ItemRecord)->Unit,on
         Text("📦",fontSize=23.sp)
         Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)){Text(item.name,fontWeight=FontWeight.Bold,fontSize=13.sp);Text((if(item.iBorrowed)"من " else "إلى ")+(p?.name?:"—"),fontSize=11.sp,color=Muted);if(item.returnedAt!=null)Text("تم الإرجاع",fontSize=10.sp,color=Teal)}
         if(item.returnedAt==null) TextButton(onClick={onReturn(item)}){Text("إرجاع",color=Teal)}
-        else TextButton(onClick={onDelete(item.id}){Text("حذف",color=Orange)}
+        else TextButton(onClick={onDelete(item.id)}){Text("حذف",color=Orange)}
     }
 }
 @Composable
