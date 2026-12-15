@@ -178,7 +178,7 @@ class MainActivity:ComponentActivity() {
 }
 
 private enum class Tab(val title:String,val icon:String) { HOME("الرئيسية","⌂"), PEOPLE("الأشخاص","♙"), ITEMS("الأغراض","▣"), LOG("السجل","◷") }
-private enum class DialogKind { NONE, PERSON, DEBT, PAYMENT, ITEM, DELETE_PERSON, DELETE_DEBT, DELETE_ITEM, WIPE }
+private enum class DialogKind { NONE, PERSON, DEBT, PAYMENT, ITEM, DELETE_PERSON, DELETE_DEBT, WIPE }
 
 @Composable
 private fun HesabiApp() {
@@ -191,12 +191,10 @@ private fun HesabiApp() {
     var debtId by remember{mutableStateOf<String?>(null)}
     var dialog by remember{mutableStateOf(DialogKind.NONE)}
     var dialogPersonId by remember{mutableStateOf<String?>(null)}
-    var pendingDeleteId by remember{mutableStateOf<String?>(null)}
-    var search by remember{mutableStateOf("")}
+        var search by remember{mutableStateOf("")}
     var unlocked by remember{mutableStateOf(false)}
     var notice by remember{mutableStateOf<String?>(null)}
     var showSettings by remember{mutableStateOf(false)}
-    val scope= rememberCoroutineScope()
     fun commit(next:AppData) { data=next; runCatching{store.save(next.toJson())}.onFailure{notice="تعذّر حفظ البيانات: ${it.localizedMessage}"} }
     fun addLog(text:String,pid:String?=null)=commit(data.log(text,pid))
     val exportLauncher= rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")){uri:Uri? ->
@@ -256,7 +254,7 @@ private fun HesabiApp() {
                                 else {commit(data.copy(settings=data.settings.copy(lock=enabled)));unlocked=!enabled}
                             },onExport={exportLauncher.launch("hesabi-backup.json")},onImport={importLauncher.launch(arrayOf("application/json","text/*"))},onWipe={dialog=DialogKind.WIPE})
                             debtId!=null -> DebtDetails(data,debtId!!,onBack={debtId=null},onPay={dialog=DialogKind.PAYMENT},onDelete={dialog=DialogKind.DELETE_DEBT})
-                            personId!=null -> PersonDetails(data,personId!!,onDebt={dialogPersonId=personId;dialog=DialogKind.DEBT},onItem={dialogPersonId=personId;dialog=DialogKind.ITEM},onDebtOpen={debtId=it},onEdit={dialogPersonId=personId;dialog=DialogKind.PERSON},onDelete={dialog=DialogKind.DELETE_PERSON},onReturnItem={item->commit(data.copy(items=data.items.map{if(it.id==item.id)it.copy(returnedAt=System.currentTimeMillis()) else it}).log("تم إرجاع «${item.name}»",item.personId))})
+                            personId!=null -> PersonDetails(data,personId!!,onDebt={dialogPersonId=personId;dialog=DialogKind.DEBT},onItem={dialogPersonId=personId;dialog=DialogKind.ITEM},onDebtOpen={debtId=it},onEdit={dialogPersonId=personId;dialog=DialogKind.PERSON},onDelete={dialog=DialogKind.DELETE_PERSON},onReturnItem={item->commit(data.copy(items=data.items.map{if(it.id==item.id)it.copy(returnedAt=System.currentTimeMillis()) else it}).log("تم إرجاع «${item.name}»",item.personId))},onDeleteItem={itemId->commit(data.copy(items=data.items.filterNot{it.id==itemId}).log("حُذف الغرض",personId))})
                             else -> when(tab) {
                                 Tab.HOME -> HomeScreen(data,onPerson={personId=it},onDebt={debtId=it},onPeople={tab=Tab.PEOPLE},onAddPerson={dialog=DialogKind.PERSON},onAddDebt={dialog=DialogKind.DEBT})
                                 Tab.PEOPLE -> PeopleScreen(data,search,{search=it},{personId=it})
@@ -407,7 +405,7 @@ private fun PeopleScreen(data:AppData,search:String,onSearch:(String)->Unit,onOp
     }
 }
 @Composable
-private fun PersonDetails(data:AppData,id:String,onDebt:()->Unit,onItem:()->Unit,onDebtOpen:(String)->Unit,onEdit:()->Unit,onDelete:()->Unit,onReturnItem:(ItemRecord)->Unit) {
+private fun PersonDetails(data:AppData,id:String,onDebt:()->Unit,onItem:()->Unit,onDebtOpen:(String)->Unit,onEdit:()->Unit,onDelete:()->Unit,onReturnItem:(ItemRecord)->Unit,onDeleteItem:(String)->Unit) {
     val p=data.people.firstOrNull{it.id==id}?:return
     val debts=data.debts.filter{it.personId==id}
     val goods=data.items.filter{it.personId==id}
@@ -431,7 +429,7 @@ private fun PersonDetails(data:AppData,id:String,onDebt:()->Unit,onItem:()->Unit
         }
         Section("الأغراض")
         if(goods.isEmpty()) EmptyState("📦","ما في أغراض مسجلة","الأغراض المعارة والمستعارة حتظهر هنا")
-        goods.forEach{ItemCard(it,data,onReturn=onReturnItem)}
+        goods.forEach{ItemCard(it,data,onReturn=onReturnItem,onDelete=onDeleteItem)}
         Row {OutlinedButton(onClick=onEdit,modifier=Modifier.weight(1f)){Text("تعديل البيانات")};TextButton(onClick=onDelete){Text("حذف الشخص",color=MaterialTheme.colorScheme.error)}}
     }
 }
