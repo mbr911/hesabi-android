@@ -253,7 +253,7 @@ private fun HesabiApp() {
                                 if(enabled && BiometricManager.from(context).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG or BiometricManager.Authenticators.DEVICE_CREDENTIAL)!=BiometricManager.BIOMETRIC_SUCCESS) notice="فعّل قفل الشاشة أو البصمة في جهازك أولاً"
                                 else {commit(data.copy(settings=data.settings.copy(lock=enabled)));unlocked=!enabled}
                             },onExport={exportLauncher.launch("hesabi-backup.json")},onImport={importLauncher.launch(arrayOf("application/json","text/*"))},onWipe={dialog=DialogKind.WIPE})
-                            debtId!=null -> DebtDetails(data,debtId!!,onBack={debtId=null},onPay={dialog=DialogKind.PAYMENT},onDelete={dialog=DialogKind.DELETE_DEBT})
+                            debtId!=null -> DebtDetails(data,debtId!!,onBack={debtId=null},onPay={dialog=DialogKind.PAYMENT},onDelete={dialog=DialogKind.DELETE_DEBT},onDeletePayment={paymentId->val payment=data.payments.firstOrNull{it.id==paymentId};commit(data.copy(payments=data.payments.filterNot{it.id==paymentId}).log("أُلغي تسديد ${payment?.let{money(it.amount,data.settings.currency)}?:""}",personId))})
                             personId!=null -> PersonDetails(data,personId!!,onDebt={dialogPersonId=personId;dialog=DialogKind.DEBT},onItem={dialogPersonId=personId;dialog=DialogKind.ITEM},onDebtOpen={debtId=it},onEdit={dialogPersonId=personId;dialog=DialogKind.PERSON},onDelete={dialog=DialogKind.DELETE_PERSON},onReturnItem={item->commit(data.copy(items=data.items.map{if(it.id==item.id)it.copy(returnedAt=System.currentTimeMillis()) else it}).log("تم إرجاع «${item.name}»",item.personId))},onDeleteItem={itemId->commit(data.copy(items=data.items.filterNot{it.id==itemId}).log("حُذف الغرض",personId))})
                             else -> when(tab) {
                                 Tab.HOME -> HomeScreen(data,onPerson={personId=it},onDebt={debtId=it},onPeople={tab=Tab.PEOPLE},onAddPerson={dialog=DialogKind.PERSON},onAddDebt={dialog=DialogKind.DEBT})
@@ -434,10 +434,11 @@ private fun PersonDetails(data:AppData,id:String,onDebt:()->Unit,onItem:()->Unit
     }
 }
 @Composable
-private fun DebtDetails(data:AppData,id:String,onBack:()->Unit,onPay:()->Unit,onDelete:()->Unit) {
+private fun DebtDetails(data:AppData,id:String,onBack:()->Unit,onPay:()->Unit,onDelete:()->Unit,onDeletePayment:(String)->Unit) {
     val d=data.debts.firstOrNull{it.id==id}?:return
     val p=data.people.firstOrNull{it.id==d.personId}
     val pays=data.payments.filter{it.debtId==id}.sortedByDescending{it.at}
+    var deletingPayment by remember{mutableStateOf<String?>(null)}
     PageColumn {
         Text(d.title.ifBlank{"تفاصيل الدين"},fontSize=22.sp,fontWeight=FontWeight.Bold)
         Text(p?.name?:"شخص غير معروف",fontSize=13.sp,color=Muted)
@@ -451,9 +452,10 @@ private fun DebtDetails(data:AppData,id:String,onBack:()->Unit,onPay:()->Unit,on
         if(data.left(d)>0) Button(onClick=onPay,modifier=Modifier.fillMaxWidth(),colors=ButtonDefaults.buttonColors(containerColor=Teal)){Text("＋ تسجيل تسديد")}
         Section("سجل التسديد")
         if(pays.isEmpty()) EmptyState("🧾","ما في تسديدات","أي مبلغ تسدده حتلقاه هنا")
-        pays.forEach{pay->Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface, RoundedCornerShape(14.dp)).padding(13.dp),verticalAlignment=Alignment.CenterVertically){Column(Modifier.weight(1f)){Text(date(pay.at),fontSize=12.sp,color=Muted);Text(pay.note.ifBlank{"تسديد"},fontSize=13.sp)};Text(money(pay.amount,data.settings.currency),fontWeight=FontWeight.Bold,color=Teal)}}
+        pays.forEach{pay->Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface, RoundedCornerShape(14.dp)).padding(13.dp),verticalAlignment=Alignment.CenterVertically){Column(Modifier.weight(1f)){Text(date(pay.at),fontSize=12.sp,color=Muted);Text(pay.note.ifBlank{"تسديد"},fontSize=13.sp)};Text(money(pay.amount,data.settings.currency),fontWeight=FontWeight.Bold,color=Teal);TextButton(onClick={deletingPayment=pay.id}){Text("حذف",fontSize=11.sp,color=Orange)}}}
         TextButton(onClick=onDelete){Text("حذف الدين",color=MaterialTheme.colorScheme.error)}
     }
+    if(deletingPayment!=null) ConfirmDialog("حذف التسديد","سيتم إلغاء هذا التسديد وإعادة المبلغ إلى المتبقي.",onDismiss={deletingPayment=null},onConfirm={onDeletePayment(deletingPayment!!);deletingPayment=null})
 }
 @Composable
 private fun ItemsScreen(data:AppData,onAdd:()->Unit,onReturn:(String)->Unit,onDelete:(String)->Unit) {
