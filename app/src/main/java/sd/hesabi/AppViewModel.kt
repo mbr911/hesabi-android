@@ -38,6 +38,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var ready by mutableStateOf(false)
         private set
     var locked by mutableStateOf(true)
+    var pendingCalcText by mutableStateOf<String?>(null)
     var tab by mutableStateOf(NavTab.HOME)
     val stack = mutableStateListOf<Route>()
 
@@ -53,6 +54,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun open(r: Route) { stack.add(r) }
+
+    fun receiveCalc(text: String) {
+        pendingCalcText = text
+        stack.clear()
+        stack.add(Route.CalcImportR)
+    }
     fun back(): Boolean {
         if (stack.isEmpty()) return false
         stack.removeAt(stack.lastIndex)

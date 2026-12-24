@@ -24,6 +24,7 @@ data class Payment(val id: String, val debtId: String, val amount: Long, val at:
 /** ربط حساب من حاسبة الشريط بشخص واتجاه الدين، ليُعاد استعماله في كل استيراد لاحق. */
 data class CalcLink(val calcId: String, val personId: String, val iOwe: Boolean, val name: String)
 
+/** بند في دفتر الدين: اسم وقصاده المبلغ. rid يربطه بسطر الحاسبة. */
 data class CalcLine(val id: String, val debtId: String, val rid: String, val name: String, val amount: Long, val seq: Int)
 
 data class Item(

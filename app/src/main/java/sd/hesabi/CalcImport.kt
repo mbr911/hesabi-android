@@ -2,8 +2,10 @@ package sd.hesabi
 
 import org.json.JSONObject
 
+/** سطر من حاسبة الشريط. rid معرّف ثابت للسطر، والمبلغ بوحدة القرش. */
 data class CalcRow(val rid: String, val seq: Int, val op: String, val amount: Long, val note: String)
 data class CalcFile(val calcId: String, val name: String, val rows: List<CalcRow>)
+/** تغيير على بند أو تسديد موجود: key = "line:rid" أو "pay:rid" */
 data class ChangeItem(val key: String, val label: String, val oldAmt: Long, val newAmt: Long)
 data class ImportPlan(val newCount: Int, val changed: List<ChangeItem>, val skipped: Int, val removed: Int)
 
@@ -21,11 +23,15 @@ fun parseCalcFile(text: String): CalcFile? = runCatching {
 
 private fun lineName(r: CalcRow) = r.note.ifBlank { "بند ${r.seq}" }
 
+/**
+ * دفتر واحد لكل حساب من الحاسبة:
+ * سطر + = بند بمبلغه (يدخل في أصل الدين)، سطر − = تسديد على الدين كله، × و÷ = يتجاهلهم.
+ */
 fun planCalcImport(d: AppData, f: CalcFile): ImportPlan {
     val pre = f.calcId + "|"
     val bucket = d.debts.firstOrNull { it.calcKey == pre + "debt" }
-    val oldLines: Map<String, CalcLine> = if (bucket == null) emptyMap() else d.calcLines.filter { it.debtId == bucket.id }.associateBy { it.rid }
-    val oldPays: Map<String, Payment> = d.payments.filter { it.calcKey?.startsWith(pre) == true }.associateBy { it.calcKey!!.removePrefix(pre) }
+    val oldLines = if (bucket == null) emptyMap() else d.calcLines.filter { it.debtId == bucket.id }.associateBy { it.rid }
+    val oldPays = d.payments.filter { it.calcKey?.startsWith(pre) == true }.associateBy { it.calcKey!!.removePrefix(pre) }
     var newCount = 0
     var skipped = 0
     val changed = mutableListOf<ChangeItem>()
@@ -48,6 +54,7 @@ fun planCalcImport(d: AppData, f: CalcFile): ImportPlan {
     return ImportPlan(newCount, changed, skipped, removed)
 }
 
+/** يضيف الجديد فقط، ويحدّث المعلَّم في accepted، ولا يحذف شيئاً. الأصل = مجموع البنود، ولا ينزل تحت المسدَّد. */
 fun applyCalcImport(d: AppData, f: CalcFile, personId: String, iOwe: Boolean, accepted: Set<String>, now: Long): AppData {
     val pre = f.calcId + "|"
     val link = d.calcLinks.firstOrNull { it.calcId == f.calcId }
@@ -92,8 +99,7 @@ fun applyCalcImport(d: AppData, f: CalcFile, personId: String, iOwe: Boolean, ac
         }
     }
     val total = data.calcLines.filter { it.debtId == bid }.sumOf { it.amount }
-    val snap = data
-    data = data.copy(debts = data.debts.map { if (it.id == bid) it.copy(principal = maxOf(total, snap.paid(it))) else it })
+    data = data.copy(debts = data.debts.map { if (it.id == bid) it.copy(principal = maxOf(total, data.paid(it))) else it })
     val log = LogEntry(uid(), now, "backup", "استيراد «$label» من الحاسبة: $added جديد، $updated محدّث", pid)
     return data.copy(logs = listOf(log) + data.logs)
 }

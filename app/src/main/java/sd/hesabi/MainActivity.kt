@@ -1,5 +1,6 @@
 package sd.hesabi
 
+import android.content.Intent
 import android.os.Bundle
 import android.os.SystemClock
 import android.view.WindowManager
@@ -43,6 +44,7 @@ class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        handleIncoming(intent)
         setContent {
             val d by vm.data.collectAsStateWithLifecycle()
             val s = d.settings
@@ -58,6 +60,18 @@ class MainActivity : FragmentActivity() {
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleIncoming(intent)
+    }
+
+    // يستقبل حساب الحاسبة المرسل مباشرة ويفتح شاشة الاستيراد
+    private fun handleIncoming(i: Intent?) {
+        if (i?.action != Intent.ACTION_SEND) return
+        val t = i.getStringExtra(Intent.EXTRA_TEXT) ?: return
+        if (t.contains("hasiba-calc")) vm.receiveCalc(t)
     }
 
     override fun onStop() {

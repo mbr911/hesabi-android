@@ -2,6 +2,7 @@
 
 package sd.hesabi
 
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.material3.Checkbox
@@ -333,6 +334,8 @@ fun HomeScreen(vm: AppViewModel, d: AppData) {
     val pay = d.payable()
     val net = rec - pay
     var dlg by remember { mutableStateOf("") }
+    val clipM = LocalClipboardManager.current
+    val hasCalc = remember { clipM.getText()?.text?.contains("hasiba-calc") == true }
     val top = d.people.map { it to d.net(it.id) }.filter { it.second != 0L }.sortedByDescending { abs(it.second) }.take(5)
     val lentOut = d.items.count { !it.iBorrowed && it.returnedAt == null }
     val borrowed = d.items.count { it.iBorrowed && it.returnedAt == null }
@@ -342,6 +345,12 @@ fun HomeScreen(vm: AppViewModel, d: AppData) {
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 120.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
+        if (hasCalc) item {
+            Card2(Modifier.fillMaxWidth(), onClick = { vm.open(Route.CalcImportR) }) {
+                Text("📥 استيراد حساب من الحاسبة", fontWeight = FontWeight.Bold)
+                Muted("في الحافظة حساب جاهز. اضغط للمعاينة والاستيراد.")
+            }
+        }
         item {
             Box(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp))
@@ -866,7 +875,8 @@ fun SettingsScreen(vm: AppViewModel, d: AppData) {
 @Composable
 fun CalcImportScreen(vm: AppViewModel, d: AppData) {
     val clip = LocalClipboardManager.current
-    val text = remember { clip.getText()?.text.orEmpty() }
+    val text = remember(vm.pendingCalcText) { vm.pendingCalcText ?: clip.getText()?.text.orEmpty() }
+    DisposableEffect(Unit) { onDispose { vm.pendingCalcText = null } }
     val f = remember(text) { parseCalcFile(text) }
     val ctx = LocalContext.current
 
