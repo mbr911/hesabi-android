@@ -87,6 +87,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         d.copy(
             people = d.people - p,
             debts = d.debts.filterNot { it.personId == id },
+            calcLines = d.calcLines.filterNot { it.debtId in debtIds },
             payments = d.payments.filterNot { it.debtId in debtIds },
             items = d.items.filterNot { it.personId == id }
         ).log("delete", "حُذف «${p.name}» مع كل ديونه وأغراضه")
@@ -109,7 +110,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun deleteDebt(id: String) = update { d ->
         val debt = d.debts.firstOrNull { it.id == id } ?: return@update d
-        d.copy(debts = d.debts - debt, payments = d.payments.filterNot { it.debtId == id })
+        d.copy(debts = d.debts - debt, payments = d.payments.filterNot { it.debtId == id }, calcLines = d.calcLines.filterNot { it.debtId == id })
             .log("delete", "حُذف دين بمبلغ ${Fmt.money(debt.principal, d.settings.currency)} (${d.person(debt.personId)?.name ?: ""})", debt.personId)
     }
 

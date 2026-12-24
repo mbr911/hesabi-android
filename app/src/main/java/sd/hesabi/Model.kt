@@ -24,6 +24,8 @@ data class Payment(val id: String, val debtId: String, val amount: Long, val at:
 /** ربط حساب من حاسبة الشريط بشخص واتجاه الدين، ليُعاد استعماله في كل استيراد لاحق. */
 data class CalcLink(val calcId: String, val personId: String, val iOwe: Boolean, val name: String)
 
+data class CalcLine(val id: String, val debtId: String, val rid: String, val name: String, val amount: Long, val seq: Int)
+
 data class Item(
     val id: String, val personId: String, val iBorrowed: Boolean, val name: String,
     val note: String, val at: Long, val dueAt: Long?, val returnedAt: Long?
@@ -42,7 +44,8 @@ data class AppData(
     val items: List<Item> = emptyList(),
     val logs: List<LogEntry> = emptyList(),
     val settings: Settings = Settings(),
-    val calcLinks: List<CalcLink> = emptyList()
+    val calcLinks: List<CalcLink> = emptyList(),
+    val calcLines: List<CalcLine> = emptyList()
 )
 
 fun uid(): String = UUID.randomUUID().toString()
@@ -124,6 +127,7 @@ fun AppData.toJson(): String {
         logs.forEach { a.put(JSONObject().put("id", it.id).put("at", it.at).put("type", it.type).put("text", it.text).put("p", it.personId ?: JSONObject.NULL)) }
     })
     o.put("cl", JSONArray().also { a -> calcLinks.forEach { a.put(JSONObject().put("cid", it.calcId).put("p", it.personId).put("owe", it.iOwe).put("name", it.name)) } })
+    o.put("lines", JSONArray().also { a -> calcLines.forEach { a.put(JSONObject().put("id", it.id).put("d", it.debtId).put("rid", it.rid).put("name", it.name).put("amt", it.amount).put("seq", it.seq)) } })
     o.put("set", JSONObject().put("lock", settings.lock).put("cur", settings.currency).put("theme", settings.theme).put("dyn", settings.dynamic))
     return o.toString()
 }
@@ -142,6 +146,7 @@ fun parseAppData(s: String): AppData {
         },
         payments = arr("payments") { Payment(it.getString("id"), it.getString("d"), it.getLong("amt"), it.optLong("at"), it.optString("note"), it.optString("ck").ifEmpty { null }) },
         calcLinks = arr("cl") { CalcLink(it.getString("cid"), it.getString("p"), it.optBoolean("owe"), it.optString("name")) },
+        calcLines = arr("lines") { CalcLine(it.getString("id"), it.getString("d"), it.getString("rid"), it.optString("name"), it.getLong("amt"), it.optInt("seq")) },
         items = arr("items") {
             Item(it.getString("id"), it.getString("p"), it.optBoolean("bor"), it.optString("name"), it.optString("note"), it.optLong("at"), it.lng("due"), it.lng("ret"))
         },

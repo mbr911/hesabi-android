@@ -2,10 +2,8 @@ package sd.hesabi
 
 import org.json.JSONObject
 
-/** سطر من حاسبة الشريط. rid معرّف ثابت للسطر، والمبلغ بوحدة القرش. */
 data class CalcRow(val rid: String, val seq: Int, val op: String, val amount: Long, val note: String)
 data class CalcFile(val calcId: String, val name: String, val rows: List<CalcRow>)
-/** تغيير على سطر موجود: key = "debt:rid" أو "pay:rid" */
 data class ChangeItem(val key: String, val label: String, val oldAmt: Long, val newAmt: Long)
 data class ImportPlan(val newCount: Int, val changed: List<ChangeItem>, val skipped: Int, val removed: Int)
 
@@ -21,13 +19,13 @@ fun parseCalcFile(text: String): CalcFile? = runCatching {
     CalcFile(o.getString("id"), o.optString("name"), rows)
 }.getOrNull()
 
-private fun debtTitle(r: CalcRow) = r.note.ifBlank { "بند ${r.seq}" }
+private fun lineName(r: CalcRow) = r.note.ifBlank { "بند ${r.seq}" }
 
-/** + أو أول سطر = دين جديد، − = تسديد، × و÷ = يتجاهلهم. */
 fun planCalcImport(d: AppData, f: CalcFile): ImportPlan {
     val pre = f.calcId + "|"
-    val oldDebts = d.debts.filter { it.calcKey?.startsWith(pre) == true }.associateBy { it.calcKey!!.removePrefix(pre) }
-    val oldPays = d.payments.filter { it.calcKey?.startsWith(pre) == true }.associateBy { it.calcKey!!.removePrefix(pre) }
+    val bucket = d.debts.firstOrNull { it.calcKey == pre + "debt" }
+    val oldLines: Map<String, CalcLine> = if (bucket == null) emptyMap() else d.calcLines.filter { it.debtId == bucket.id }.associateBy { it.rid }
+    val oldPays: Map<String, Payment> = d.payments.filter { it.calcKey?.startsWith(pre) == true }.associateBy { it.calcKey!!.removePrefix(pre) }
     var newCount = 0
     var skipped = 0
     val changed = mutableListOf<ChangeItem>()
@@ -39,63 +37,63 @@ fun planCalcImport(d: AppData, f: CalcFile): ImportPlan {
             else if (old.amount != r.amount || old.note != r.note)
                 changed.add(ChangeItem("pay:${r.rid}", "تسديد: " + r.note.ifBlank { "بدون بيان" }, old.amount, r.amount))
         } else {
-            val old = oldDebts[r.rid]
+            val old = oldLines[r.rid]
             if (old == null) newCount++
-            else if (old.principal != r.amount || old.title != debtTitle(r))
-                changed.add(ChangeItem("debt:${r.rid}", debtTitle(r), old.principal, r.amount))
+            else if (old.amount != r.amount || old.name != lineName(r))
+                changed.add(ChangeItem("line:${r.rid}", lineName(r), old.amount, r.amount))
         }
     }
     val ids = f.rows.map { it.rid }.toSet()
-    val removed = (oldDebts.keys + oldPays.keys).count { it !in ids }
+    val removed = (oldLines.keys + oldPays.keys).count { it !in ids }
     return ImportPlan(newCount, changed, skipped, removed)
 }
 
-/** يضيف الجديد فقط، ويحدّث السطور المعلَّمة في accepted، ولا يحذف شيئاً. */
 fun applyCalcImport(d: AppData, f: CalcFile, personId: String, iOwe: Boolean, accepted: Set<String>, now: Long): AppData {
     val pre = f.calcId + "|"
     val link = d.calcLinks.firstOrNull { it.calcId == f.calcId }
     val pid = link?.personId ?: personId
     val owe = link?.iOwe ?: iOwe
+    val label = f.name.ifBlank { "حساب" }
     var data = if (link == null) d.copy(calcLinks = d.calcLinks + CalcLink(f.calcId, pid, owe, f.name)) else d
-    var lastDebtId: String? = null
+    if (data.debts.none { it.calcKey == pre + "debt" }) {
+        data = data.copy(debts = data.debts + Debt(uid(), pid, owe, label, 0L, now, null, "", pre + "debt"))
+    }
+    val bid = data.debts.first { it.calcKey == pre + "debt" }.id
     var added = 0
     var updated = 0
     var t = now
     for (r in f.rows.sortedBy { it.seq }) {
-        val key = pre + r.rid
         if (r.op == "×" || r.op == "÷") continue
+        val key = pre + r.rid
         if (r.op == "−") {
             val pay = data.payments.firstOrNull { it.calcKey == key }
             if (pay == null) {
-                val parent = lastDebtId ?: continue
-                val debt = data.debts.firstOrNull { it.id == parent } ?: continue
+                val debt = data.debts.first { it.id == bid }
                 val amt = minOf(r.amount, data.remaining(debt))
-                if (amt <= 0) continue
-                data = data.copy(payments = data.payments + Payment(uid(), parent, amt, t++, r.note, key))
-                added++
+                if (amt > 0) {
+                    data = data.copy(payments = data.payments + Payment(uid(), bid, amt, t++, r.note, key))
+                    added++
+                }
             } else if ("pay:${r.rid}" in accepted) {
                 data = data.copy(payments = data.payments.map { if (it.id == pay.id) it.copy(amount = r.amount, note = r.note) else it })
                 updated++
             }
         } else {
-            val debt = data.debts.firstOrNull { it.calcKey == key }
-            if (debt == null) {
-                val nd = Debt(uid(), pid, owe, debtTitle(r), r.amount, t++, null, "", key)
-                data = data.copy(debts = data.debts + nd)
-                lastDebtId = nd.id
+            val line = data.calcLines.firstOrNull { it.debtId == bid && it.rid == r.rid }
+            if (line == null) {
+                data = data.copy(calcLines = data.calcLines + CalcLine(uid(), bid, r.rid, lineName(r), r.amount, r.seq))
                 added++
-            } else {
-                lastDebtId = debt.id
-                if ("debt:${r.rid}" in accepted) {
-                    val snapshot = data
-                    val safe = maxOf(r.amount, snapshot.paid(debt))
-                    data = data.copy(debts = data.debts.map { if (it.id == debt.id) it.copy(principal = safe, title = debtTitle(r)) else it })
-                    updated++
-                }
+            } else if ("line:${r.rid}" in accepted) {
+                data = data.copy(calcLines = data.calcLines.map {
+                    if (it.id == line.id) it.copy(name = lineName(r), amount = r.amount, seq = r.seq) else it
+                })
+                updated++
             }
         }
     }
-    val label = f.name.ifBlank { "حساب" }
+    val total = data.calcLines.filter { it.debtId == bid }.sumOf { it.amount }
+    val snap = data
+    data = data.copy(debts = data.debts.map { if (it.id == bid) it.copy(principal = maxOf(total, snap.paid(it))) else it })
     val log = LogEntry(uid(), now, "backup", "استيراد «$label» من الحاسبة: $added جديد، $updated محدّث", pid)
-    return data.copy(logs = listOf(log) + data.logs)
+    return data.copya.copy(logs = listOf(log) + data.logs)
 }

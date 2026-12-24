@@ -586,6 +586,18 @@ fun DebtScreen(vm: AppViewModel, d: AppData, id: String) {
                 }
             }
         }
+        val lines = d.calcLines.filter { it.debtId == id }.sortedBy { it.seq }
+        if (lines.isNotEmpty()) {
+            item { SectionTitle("البنود") }
+            items(lines, key = { it.id }) { ln ->
+                Card2(Modifier.fillMaxWidth()) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(ln.name, modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+                        Text(Fmt.money(ln.amount, cur), fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
         item { SectionTitle("سجل التسديدات") }
         if (pays.isEmpty()) item { Empty("🧾", "لا توجد تسديدات بعد") }
         else items(pays, key = { it.id }) { y ->
