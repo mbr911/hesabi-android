@@ -95,5 +95,5 @@ fun applyCalcImport(d: AppData, f: CalcFile, personId: String, iOwe: Boolean, ac
     val snap = data
     data = data.copy(debts = data.debts.map { if (it.id == bid) it.copy(principal = maxOf(total, snap.paid(it))) else it })
     val log = LogEntry(uid(), now, "backup", "استيراد «$label» من الحاسبة: $added جديد، $updated محدّث", pid)
-    return data.copy.copy(logs = listOf(log) + data.logs)
+    return data.copy(logs = listOf(log) + data.logs)
 }
